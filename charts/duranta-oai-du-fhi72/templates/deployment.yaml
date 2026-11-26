@@ -222,7 +222,11 @@ spec:
             export L1_RX_CORE=$(get_cpu 8)
             export L1_TX_CORE=$(get_cpu 9)
 
-            export THREAD_POOL=$(echo "$CPUS" | cut -d' ' -f10-16 | sed 's/ /,/g')
+            # 3. Next 7 cores for the L1 thread pool (enough for ~1 Gbps 4x4 on bare metal); the remaining cores go
+            # to the ingestion set, which carries every unpinned thread (GTP, RLC, F1, DPDK helpers)
+            export THREAD_POOL=$(echo "$CPUS" | cut -d' ' -f10-16 | sed 's/ *$//; s/ /,/g')
+            EXTRA_CORES=$(echo "$CPUS" | cut -d' ' -f17- | sed 's/ *$//; s/ /,/g')
+            export INGESTION_CORES="$INGESTION_CORES${EXTRA_CORES:+,$EXTRA_CORES}"
             [ -z "$THREAD_POOL" ] && THREAD_POOL="-1"
             export THREAD_POOL
 
