@@ -18,6 +18,7 @@
 	  is added with `dpdk_dev` and `vfio_vf_token` read from `PCIDEVICE_<RESOURCE>_INFO`. Unset leaves `config.yaml`
 	  unchanged. The DU no longer always loads the CUDA LDPC library; `NVIDIA_DRIVER_CAPABILITIES` only with `cuda`
 	- SR-IOV NADs: `ips` capability enabled
+* `AGENTS.md`: guidelines for AI agents, including the checks of `CONTRIBUTING.md` to run
 
 ## v3.0.0 -- October 2026
 
