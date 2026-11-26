@@ -20,8 +20,14 @@ spec:
         {{- include "oai-gnb.selectorLabels" . | nindent 8 }}
         app: {{ .Release.Name }}
       annotations:
-    {{- if eq .Values.kubernetesDistribution "Openshift" }}
+    {{- /* CRI-O only honours these with the performance-profile runtime class (high-performance handler) */}}
+    {{- if .Values.runtimeClassName }}
         cpu-quota.crio.io: "disable"
+        cpu-load-balancing.crio.io: "disable"
+        irq-load-balancing.crio.io: "disable"
+        # keep the pod cores out of idle states and at max clock (bare metal: idle=poll processor.max_cstate=0)
+        cpu-c-states.crio.io: "disable"
+        cpu-freq-governor.crio.io: "performance"
     {{- end }}
     {{- if and .Values.multus.enabled .Values.multus.interfaces }}
       {{- $count := include "oai-gnb.countDefaultRouteInterfaces" . | int }}
@@ -53,6 +59,9 @@ spec:
           ]
     {{- end }}
     spec:
+      {{- with .Values.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
     {{- if .Values.imagePullSecrets }}

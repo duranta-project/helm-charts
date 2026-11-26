@@ -53,6 +53,30 @@ Make sure this profile configure `cpuManagerPolicy` to static. If it does not
 then the helm-charts will not work. In openshift you can check 
 `kubeletconfigs.machineconfiguration.openshift.io` to confirm cpuManagerPolicy. 
 
+**`runtimeClassName`** (OpenShift): the Node Tuning Operator creates a RuntimeClass named
+`performance-<PerformanceProfile name>` for every PerformanceProfile, e.g. `performance-ran-performance-profile`
+for a profile called `ran-performance-profile`. Set it in `values.yaml`:
+
+```bash
+oc get runtimeclass          # NAME = performance-<profile name>
+oc get performanceprofile
+```
+
+```yaml
+runtimeClassName: performance-ran-performance-profile
+```
+
+With a runtime class, the pod runs with CRI-O's high-performance handler, and the chart adds the annotations that
+only this handler honours. On the pod's exclusive cores they:
+- disable the CFS quota (`cpu-quota.crio.io`);
+- remove the cores from CPU and IRQ load balancing (`cpu-load-balancing.crio.io`, `irq-load-balancing.crio.io`);
+- keep the cores out of idle states and at maximum frequency (`cpu-c-states.crio.io`, `cpu-freq-governor.crio.io`).
+
+Without them the real-time threads can be interrupted or slowed down, so set it on OpenShift. Leave it empty on
+vanilla Kubernetes or a node without a PerformanceProfile; a name that does not exist on the cluster makes the
+pod creation fail with `RuntimeClass "<name>" not found`. The pod must also be Guaranteed QoS (requests = limits,
+whole CPUs) to get exclusive cores at all.
+
 For **Vanilla Kubernetes** based cluster, before making the cluster update your 
 grub command line to below command line
 
@@ -349,6 +373,7 @@ You can adapt it by editing `config.yaml` or override certain parameters in the 
 | **securityContext** | Map | NF container security context |
 | **nodeSelector** | Map | Node label selector |
 | **nodeName** | String | Pin the pod to a node |
+| **runtimeClassName** | String | RuntimeClass of the PerformanceProfile (`performance-<profile name>`, `oc get runtimeclass`); empty = none. See [prerequisites](#prerequisite) |
 
 Depending on the distribution of your Kubernetes cluster 
 `resources.limits.sriovClaims` and multus section needs to be updated will change. 

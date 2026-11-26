@@ -2,6 +2,12 @@
 
 # RELEASE NOTES: #
 
+## Pre-release
+
+* FHI 7.2 charts (`duranta-oai-du-fhi72`, `duranta-oai-gnb-fhi72`):
+	- `runtimeClassName` for the PerformanceProfile RuntimeClass, with the CRI-O annotations it honours (CPU quota,
+	  CPU and IRQ load balancing, C-states, frequency governor); explained in both READMEs
+
 ## v3.0.0 -- October 2026
 
 Charts version `3.0.0`.

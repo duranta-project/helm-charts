@@ -161,6 +161,10 @@ resources:
         quantity: 1
 
 # Scheduling options
+# RuntimeClass created by the PerformanceProfile (performance-<profile-name>); when set, CPU and IRQ
+# load balancing are disabled on the pod's exclusive cores. Find it with: oc get runtimeclass
+# Empty = no runtime class (Vanilla Kubernetes, or no PerformanceProfile)
+runtimeClassName: ""
 terminationGracePeriodSeconds: 5
 nodeSelector: {}
 nodeName:
