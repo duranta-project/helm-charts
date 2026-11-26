@@ -151,6 +151,17 @@ spec:
             {{- end }}
             {{- end }}
             echo "Virtual PCI devices:$PCI_LIST";
+            {{- $offload := .Values.config.ldpcOffload | default "" }}
+            {{- $fec := first (.Values.resources.limits.fecClaims | default list) }}
+            {{- if and (eq $offload "vranboost") $fec }}
+            {{- $var := printf "PCIDEVICE_%s" ($fec.name | upper | replace "." "_" | replace "/" "_") }}
+            # FEC VF (ACC100, vRAN Boost 1/2) allocated by the sriov-fec operator's device plugin
+            export FEC_PCI=$(echo "${{ $var }}_INFO" | sed -n 's/^{"\([^"]*\)".*/\1/p')
+            export FEC_PCI=${FEC_PCI:-$(echo "${{ $var }}" | cut -d, -f1)}
+            export VFIO_TOKEN=$(echo "${{ $var }}_INFO" | sed -n 's/.*"VFIO_TOKEN":"\([^"]*\)".*/\1/p')
+            [ -n "$FEC_PCI" ] || { echo "ERROR: no FEC device in {{ $var }}"; exit 1; }
+            echo "FEC device: $FEC_PCI (VFIO token: ${VFIO_TOKEN:-none})"
+            {{- end }}
             CPUS=$(cat /sys/fs/cgroup/cpuset.cpus.effective | awk '/-/{for (i=$1; i<=$2; i++)printf "%s%s",i,ORS;next} 1' ORS=' ' RS=, FS=-);
             # Count available CPUs
             CPU_COUNT=$(echo "$CPUS" | wc -w);
@@ -201,6 +212,17 @@ spec:
               {{- else }}
               del(.e2_agent) |
               {{- end }}
+              {{- if eq $offload "cuda" }}
+              .loader.ldpc.shlibversion = "_cuda" |
+              {{- else if eq $offload "vranboost" }}
+              .loader.ldpc.shlibversion = "_aal" |
+              {{- if $fec }}
+              .nrLDPC_coding_aal.eal_init_bbdev = 1 |
+              .nrLDPC_coding_aal.dpdk_dev = strenv(FEC_PCI) |
+              .nrLDPC_coding_aal.vfio_vf_token = strenv(VFIO_TOKEN) |
+              del(.nrLDPC_coding_aal.vfio_vf_token | select(. == "")) |
+              {{- end }}
+              {{- end }}
               .gNBs[0].amf_ip_address[0].ipv4 = strenv(AMF_IP) |
               .gNBs[0].NETWORK_INTERFACES.GNB_IPV4_ADDRESS_FOR_NG_AMF = strenv(N2_IP) |
               .gNBs[0].NETWORK_INTERFACES.GNB_IPV4_ADDRESS_FOR_NGU = strenv(N3_IP) |
@@ -223,6 +245,10 @@ spec:
         env:
           - name: GNB_NAME
             value: "{{ .Values.config.gnbName }}"
+          {{- if eq (.Values.config.ldpcOffload | default "") "cuda" }}
+          - name: NVIDIA_DRIVER_CAPABILITIES
+            value: "compute,utility"
+          {{- end }}
           ## For resolving the hostname
           - name: MAX_RETRIES
             value: "10"
@@ -256,24 +282,19 @@ spec:
             mountPath: /opt/oai-gnb/etc
         {{- if .Values.resources.define }}
         resources:
-          requests:
-            {{- range .Values.resources.requests.sriovClaims }}
+          {{- range $k := list "requests" "limits" }}
+          {{- $r := index $.Values.resources $k }}
+          {{ $k }}:
+            {{- range concat ($r.sriovClaims | default list) ($r.gpuClaims | default list) ($r.fecClaims | default list) }}
             {{ .name }}: {{ .quantity | quote }}
             {{- end }}
-            cpu: {{ .Values.resources.requests.cpu | quote }}
-            memory: {{ .Values.resources.requests.memory | quote }}
-            {{- if .Values.resources.requests.hugepages }}
-            hugepages-1Gi: {{ .Values.resources.requests.hugepages | quote }}
-            {{- end }}
-          limits:
-            {{- range .Values.resources.limits.sriovClaims }}
+            cpu: {{ $r.cpu | quote }}
+            memory: {{ $r.memory | quote }}
+            {{- with $r.hugepages }}
+            {{- if kindIs "string" . }}{{ fail "resources.*.hugepages is now a map: {name: hugepages-1Gi or hugepages-512Mi, quantity: 8Gi}" }}{{ end }}
             {{ .name }}: {{ .quantity | quote }}
             {{- end }}
-            cpu: {{ .Values.resources.limits.cpu | quote }}
-            memory: {{ .Values.resources.limits.memory | quote }}
-            {{- if .Values.resources.limits.hugepages }}
-            hugepages-1Gi: {{ .Values.resources.limits.hugepages | quote }}
-            {{- end }}
+          {{- end }}
         {{- end }}
         securityContext:
           {{- toYaml .Values.securityContext | nindent 12 }}

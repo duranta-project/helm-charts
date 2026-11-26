@@ -347,6 +347,7 @@ You can adapt it by editing `config.yaml` or override certain parameters in the 
 | **config.n2IfName** | Pod interface used for N2; empty = chosen automatically from `multus.interfaces` names |
 | **config.n3IfName** | Pod interface used for N3; empty = chosen automatically from `multus.interfaces` names |
 | **config.plmn_list** | PLMN and S-NSSAI configuration |
+| **config.ldpcOffload** | LDPC offload: `""` (CPU), `cuda` or `vranboost`, see [LDPC Offload](#-ldpc-offload) |
 
 > **Interface overrides:** by default each `*_IF_NAME` is taken from the multus interface with the matching `name` (falling back to another enabled one, then `eth0`). Set `config.<x>IfName` to choose it explicitly, e.g. one multus interface `net1` carrying all traffic:
 > ```yaml
@@ -357,6 +358,44 @@ You can adapt it by editing `config.yaml` or override certain parameters in the 
 
 ---
 
+### 🚀 LDPC Offload
+
+`config.ldpcOffload` is optional and selects where LDPC encoding/decoding runs. Unset or `""` leaves `config.yaml` as it is (CPU, unless `config.yaml` has its own `loader` section). With `cuda` or `vranboost` the container sets `loader.ldpc.shlibversion` in the configuration at start:
+
+| Value | Accelerator | Resources to claim |
+|-------|-------------|--------------------|
+| `""` | CPU | none |
+| `cuda` | NVIDIA GPU (`loader.ldpc.shlibversion: "_cuda"`) | `resources.*.gpuClaims`, e.g. `nvidia.com/gpu` or a MIG slice |
+| `vranboost` | Intel ACC100, vRAN Boost 1 (ACC200) or vRAN Boost 2, through O-RAN AAL (`loader.ldpc.shlibversion: "_aal"`) | `resources.*.fecClaims`, e.g. `intel.com/intel_fec_acc200` |
+
+The gNB supports the [Intel SR-IOV FEC operator](https://github.com/intel/sriov-fec-operator), which creates the FEC VFs and their device plugin resource (OpenShift: SR-IOV FEC operator from OperatorHub). Set `fecClaims` to the resource name the operator exposes on your node (`oc describe node | grep intel.com`):
+
+```yaml
+config:
+  ldpcOffload: vranboost
+resources:
+  limits:
+    fecClaims:
+      - name: intel.com/intel_fec_acc200
+        quantity: 1
+  requests:
+    fecClaims:
+      - name: intel.com/intel_fec_acc200
+        quantity: 1
+```
+
+With `vranboost` and a `fecClaims` entry, the container also adds this section (without `fecClaims`, put your own `nrLDPC_coding_aal` section in `config.yaml`):
+
+```yaml
+nrLDPC_coding_aal:
+  dpdk_dev: "0000:f7:00.2"
+  vfio_vf_token: "00112233-4455-6677-8899-aabbccddeeff"
+```
+
+`dpdk_dev` is the VF allocated to the pod, read from `PCIDEVICE_<RESOURCE>_INFO` (e.g. `PCIDEVICE_INTEL_COM_INTEL_FEC_ACC200_INFO`, falling back to `PCIDEVICE_<RESOURCE>`), and `vfio_vf_token` is its `VFIO_TOKEN`; the token line is left out when the device has none. The image must be built with the `ldpc_aal` library.
+
+---
+
 ### 🧰 Debugging & Developer Options
 
 | Parameter | Values | Description |
@@ -364,11 +403,13 @@ You can adapt it by editing `config.yaml` or override certain parameters in the 
 | **start.gnb** | `true` / `false` | If `false`, NF container sleeps (manual debug) |
 | **resources.define** | `true` / `false` | Enable explicit CPU/memory limits |
 | **resources.limits.cpu / memory** | String | NF CPU/memory limits |
-| **resources.limits.hugepages** | Quantity | Hugepages-1Gi limit (DPDK) |
+| **resources.limits.hugepages** | Map | Hugepages limit (DPDK): `name` = `hugepages-1Gi` (x86) or `hugepages-512Mi` (aarch64 with 64k pages), `quantity` e.g. `8Gi` |
 | **resources.limits.sriovClaims** | List | SR-IOV resources to claim, e.g. `openshift.io/ruvfiou` (use your cluster's prefix) |
+| **resources.limits.gpuClaims** | List | GPU resources to claim, e.g. `nvidia.com/gpu` or `nvidia.com/mig-1g.24gb` (with `config.ldpcOffload: cuda`) |
+| **resources.limits.fecClaims** | List | Intel FEC resources to claim, e.g. `intel.com/intel_fec_acc200` (with `config.ldpcOffload: vranboost`) |
 | **resources.requests.cpu / memory** | String | NF CPU/memory requests |
-| **resources.requests.hugepages** | Quantity | Hugepages-1Gi request (DPDK) |
-| **resources.requests.sriovClaims** | List | SR-IOV resources to request |
+| **resources.requests.hugepages** | Map | Hugepages request, same format as the limit |
+| **resources.requests.sriovClaims / gpuClaims / fecClaims** | List | Same as the limits (requests must equal limits) |
 | **terminationGracePeriodSeconds** | Integer | Grace period before termination (default: 5 s) |
 | **securityContext** | Map | NF container security context |
 | **nodeSelector** | Map | Node label selector |
@@ -407,7 +448,9 @@ resources:
   limits:
     cpu: 14
     memory: 5Gi
-    hugepages: 8Gi
+    hugepages:
+      name: hugepages-1Gi   # hugepages-512Mi on aarch64 with 64k pages
+      quantity: 8Gi
     sriovClaims:
       - name: openshift.io/ruvfioc #make sure it exists
         quantity: 1
@@ -416,7 +459,9 @@ resources:
   requests:
     cpu: 14
     memory: 5Gi
-    hugepages: 8Gi
+    hugepages:
+      name: hugepages-1Gi   # hugepages-512Mi on aarch64 with 64k pages
+      quantity: 8Gi
     sriovClaims:
       - name: openshift.io/ruvfioc  #make sure it exists
         quantity: 1

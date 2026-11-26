@@ -8,6 +8,15 @@
 	- `runtimeClassName` for the PerformanceProfile RuntimeClass, with the CRI-O annotations it honours (CPU quota,
 	  CPU and IRQ load balancing, C-states, frequency governor); explained in both READMEs
 	- DU: the cores left after the L1 thread pool go to the ingestion set
+	- **Breaking**: `resources.*.hugepages` is a map, `{name: hugepages-1Gi or hugepages-512Mi, quantity: 8Gi}`, so the
+	  page size comes from the values (`hugepages-512Mi` on aarch64 kernels with 64k pages); the old `hugepages: 8Gi`
+	  form stops `helm template` with a message
+	- Accelerator claims from the values: `gpuClaims` (now also in the gNB chart) and `fecClaims` for the Intel FEC
+	  VFs of the [SR-IOV FEC operator](https://github.com/intel/sriov-fec-operator), e.g. `intel.com/intel_fec_acc200`
+	- Optional `config.ldpcOffload`: `cuda` or `vranboost` (Intel ACC100, vRAN Boost 1 and 2 through O-RAN AAL) sets
+	  `loader.ldpc.shlibversion` in the configuration at start; with `vranboost` and `fecClaims`, `nrLDPC_coding_aal`
+	  is added with `dpdk_dev` and `vfio_vf_token` read from `PCIDEVICE_<RESOURCE>_INFO`. Unset leaves `config.yaml`
+	  unchanged. The DU no longer always loads the CUDA LDPC library; `NVIDIA_DRIVER_CAPABILITIES` only with `cuda`
 
 ## v3.0.0 -- October 2026
 
