@@ -17,6 +17,7 @@
 	  `loader.ldpc.shlibversion` in the configuration at start; with `vranboost` and `fecClaims`, `nrLDPC_coding_aal`
 	  is added with `dpdk_dev` and `vfio_vf_token` read from `PCIDEVICE_<RESOURCE>_INFO`. Unset leaves `config.yaml`
 	  unchanged. The DU no longer always loads the CUDA LDPC library; `NVIDIA_DRIVER_CAPABILITIES` only with `cuda`
+	- SR-IOV NADs: `ips` capability enabled
 
 ## v3.0.0 -- October 2026
 

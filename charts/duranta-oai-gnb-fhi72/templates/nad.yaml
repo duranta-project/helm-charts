@@ -87,7 +87,7 @@ spec:
   vlan: {{ .vlan | default 1 }}
   spoofChk: "off"
   trust: "on"
-  capabilities: '{ "mac": true }'
+  capabilities: '{ "mac": true ,"ips": true }'
 ---
 {{- end }}
 
