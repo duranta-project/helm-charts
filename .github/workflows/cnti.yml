@@ -45,7 +45,7 @@ jobs:
       # and rollouts take longer than the suite's 60-second default.
       CNTI_TESTSUITE_GENERIC_OPERATION_TIMEOUT: "180"
     steps: &steps
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -53,7 +53,7 @@ jobs:
       # infrastructure, installed outside the CNF under test.
       - name: OAI core charts
         if: matrix.nf != 'duranta-flexric'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: openairinterface/orchestration
           ref: 7925f939ea36a3c4c1df5525f3718ce8470f6b3f # main, oai-5g-basic v2.2
